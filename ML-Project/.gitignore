@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+env/
+venv/
+
+# Logs
+*.log
+
+# Data files
+*.csv
+data/
+
+# Models (optional but recommended)
+models/*.pkl
+
+# Misc
+.claude/
+.vscode/
+outputs/

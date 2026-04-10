@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AQI Predictor — NCI Cloud ML</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1e3a5f 0%, #0f2942 100%);
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid #1e40af44;
+    }
+    header .logo { font-size: 2rem; }
+    header h1 { font-size: 1.4rem; font-weight: 700; color: #93c5fd; }
+    header p  { font-size: 0.8rem; color: #64748b; margin-top: 2px; }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .card h2 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #93c5fd;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 0.75rem; color: #94a3b8; }
+    input[type=number] {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 8px 10px;
+      color: #e2e8f0;
+      font-size: 0.85rem;
+      outline: none;
+      transition: border-color .2s;
+      width: 100%;
+    }
+    input[type=number]:focus { border-color: #3b82f6; }
+
+    .btn-predict {
+      width: 100%;
+      margin-top: 16px;
+      padding: 13px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn-predict:hover  { opacity: .9; transform: translateY(-1px); }
+    .btn-predict:active { transform: translateY(0); }
+    .btn-predict:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* Result card */
+    .result-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 220px;
+      text-align: center;
+    }
+    .aqi-value {
+      font-size: 5rem;
+      font-weight: 800;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+    .aqi-label {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .aqi-badge {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #fff;
+      margin-bottom: 20px;
+    }
+
+    /* AQI scale bar */
+    .scale-wrap { width: 100%; margin-top: 8px; }
+    .scale-bar {
+      height: 10px;
+      border-radius: 6px;
+      background: linear-gradient(to right,
+        #00e400 0%, #ffff00 10%, #ff7e00 20%,
+        #ff0000 30%, #8f3f97 50%, #7e0023 100%);
+      position: relative;
+      margin-bottom: 6px;
+    }
+    .scale-marker {
+      position: absolute;
+      top: -4px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid #1e293b;
+      transform: translateX(-50%);
+      transition: left .5s cubic-bezier(.34,1.56,.64,1);
+      box-shadow: 0 0 6px rgba(255,255,255,.5);
+    }
+    .scale-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    /* Gauge */
+    .gauge-wrap { margin: 8px 0 0; }
+    .gauge-wrap svg { overflow: visible; }
+
+    /* Info panel */
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+      width: 100%;
+    }
+    .info-item {
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      text-align: left;
+    }
+    .info-item .val { font-size: 1.1rem; font-weight: 700; color: #93c5fd; }
+    .info-item .lbl { font-size: 0.7rem; color: #64748b; margin-top: 2px; }
+
+    /* Batch */
+    .batch-section { grid-column: 1 / -1; }
+    textarea {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 0.78rem;
+      padding: 10px;
+      font-family: monospace;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: #3b82f6; }
+    #batchResult {
+      margin-top: 12px;
+      background: #0f172a;
+      border-radius: 8px;
+      overflow: auto;
+      max-height: 220px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th { background: #1e3a5f; padding: 8px 12px; text-align: left; color: #93c5fd; }
+    td { padding: 7px 12px; border-bottom: 1px solid #1e293b; }
+    tr:hover td { background: #1e293b; }
+
+    .placeholder {
+      color: #475569;
+      font-size: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .placeholder .icon { font-size: 3rem; }
+
+    .spinner {
+      width: 36px; height: 36px;
+      border: 4px solid #1e293b;
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg { color: #f87171; font-size: 0.85rem; margin-top: 8px; }
+
+    .model-tag {
+      margin-top: 8px;
+      font-size: 0.7rem;
+      color: #475569;
+    }
+
+    .health-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+      margin-right: 4px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50%      { opacity: .4; }
+    }
+
+    .tab-row { display: flex; gap: 0; margin-bottom: 20px; }
+    .tab {
+      padding: 8px 20px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: #64748b;
+      transition: all .2s;
+    }
+    .tab:first-child { border-radius: 6px 0 0 6px; }
+    .tab:last-child  { border-radius: 0 6px 6px 0; }
+    .tab.active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+
+    #singlePanel, #batchPanel { display: none; }
+    #singlePanel.active, #batchPanel.active { display: block; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🌬️</div>
+  <div>
+    <h1>AQI Prediction Dashboard</h1>
+    <p>Cloud Machine Learning CA &mdash; National College of Ireland &nbsp;|&nbsp;
+       <span class="health-dot"></span><span id="modelTag">Loading model…</span></p>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="tab-row">
+    <div class="tab active" onclick="switchTab('single')">Single Prediction</div>
+    <div class="tab"        onclick="switchTab('batch')">Batch Prediction</div>
+  </div>
+
+  <!-- ── SINGLE ── -->
+  <div id="singlePanel" class="active">
+    <div class="grid">
+
+      <!-- Input form -->
+      <div class="card">
+        <h2>🔬 Sensor Readings</h2>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>NO (µg/m³)</label>
+            <input type="number" id="NO_ugm3"    step="any" value="5.2">
+          </div>
+          <div class="form-group">
+            <label>NO₂ (µg/m³)</label>
+            <input type="number" id="NO2_ugm3"   step="any" value="12.1">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>O₃ (µg/m³)</label>
+            <input type="number" id="O3_ugm3"    step="any" value="75.0">
+          </div>
+          <div class="form-group">
+            <label>CO (mg/m³)</label>
+            <input type="number" id="CO_mgm3"    step="any" value="0.35">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>CO₂ (mg/m³)</label>
+            <input type="number" id="CO2_mgm3"   step="any" value="800">
+          </div>
+          <div class="form-group">
+            <label>PM2.5 (µg/m³) <span style="color:#64748b;font-size:.7rem">(reference)</span></label>
+            <input type="number" id="PM25_ugm3"  step="any" value="5.0">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>PMch1 (particles/L)</label>
+            <input type="number" id="PMch1_perL" step="any" value="14000">
+          </div>
+          <div class="form-group">
+            <label>PMch2 (particles/L)</label>
+            <input type="number" id="PMch2_perL" step="any" value="2800">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>PMch3 (particles/L)</label>
+            <input type="number" id="PMch3_perL" step="any" value="1300">
+          </div>
+          <div class="form-group">
+            <label>PMch4 (particles/L)</label>
+            <input type="number" id="PMch4_perL" step="any" value="600">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>PMch5 (particles/L)</label>
+            <input type="number" id="PMch5_perL" step="any" value="400">
+          </div>
+          <div class="form-group">
+            <label>PMch6 (particles/L)</label>
+            <input type="number" id="PMch6_perL" step="any" value="300">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Latitude</label>
+            <input type="number" id="latitude"    step="any" value="53.36">
+          </div>
+          <div class="form-group">
+            <label>Longitude</label>
+            <input type="number" id="longitude"   step="any" value="-6.27">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Hour (0–23)</label>
+            <input type="number" id="hour"        min="0" max="23" value="9">
+          </div>
+          <div class="form-group">
+            <label>Day of Week (0=Mon)</label>
+            <input type="number" id="day_of_week" min="0" max="6"  value="1">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Month (1–12)</label>
+            <input type="number" id="month"       min="1" max="12" value="4">
+          </div>
+        </div>
+
+        <button class="btn-predict" id="predictBtn" onclick="predict()">
+          Predict AQI
+        </button>
+        <div class="error-msg" id="singleError"></div>
+      </div>
+
+      <!-- Result -->
+      <div class="result-card" id="resultCard">
+        <div class="placeholder">
+          <div class="icon">📡</div>
+          <div>Enter sensor readings and click <strong>Predict AQI</strong></div>
+        </div>
+        <div class="spinner" id="spinner"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── BATCH ── -->
+  <div id="batchPanel">
+    <div class="card batch-section">
+      <h2>📋 Batch Prediction</h2>
+      <p style="font-size:.8rem;color:#64748b;margin-bottom:10px;">
+        Paste a JSON array of sensor records. Each record uses the same fields as the single predictor.
+      </p>
+      <textarea id="batchInput" rows="8">[
+  {"NO_ugm3": 5.2,  "NO2_ugm3": 12.1, "O3_ugm3": 75.0,  "CO_mgm3": 0.35, "CO2_mgm3": 800,  "PMch1_perL": 14000, "PMch2_perL": 2800, "PMch3_perL": 1300, "PMch4_perL": 600, "PMch5_perL": 400, "PMch6_perL": 300, "latitude": 53.36, "longitude": -6.27, "hour": 9,  "day_of_week": 1, "month": 4},
+  {"NO_ugm3": 80.0, "NO2_ugm3": 45.0, "O3_ugm3": 30.0,  "CO_mgm3": 1.20, "CO2_mgm3": 900,  "PMch1_perL": 40000, "PMch2_perL": 8000, "PMch3_perL": 3000, "PMch4_perL": 900, "PMch5_perL": 600, "PMch6_perL": 400, "latitude": 53.34, "longitude": -6.29, "hour": 17, "day_of_week": 4, "month": 1},
+  {"NO_ugm3": 2.0,  "NO2_ugm3": 5.0,  "O3_ugm3": 90.0,  "CO_mgm3": 0.28, "CO2_mgm3": 780,  "PMch1_perL": 8000,  "PMch2_perL": 1500, "PMch3_perL": 900,  "PMch4_perL": 300, "PMch5_perL": 200, "PMch6_perL": 100, "latitude": 53.38, "longitude": -6.25, "hour": 6,  "day_of_week": 6, "month": 7}
+]</textarea>
+      <button class="btn-predict" onclick="batchPredict()" style="margin-top:12px;">Run Batch</button>
+      <div class="error-msg" id="batchError"></div>
+      <div id="batchResult"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── Tab switching ──────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (tab==='single'?i===0:i===1)));
+    document.getElementById('singlePanel').classList.toggle('active', tab==='single');
+    document.getElementById('batchPanel').classList.toggle('active', tab==='batch');
+  }
+
+  // ── Colours ───────────────────────────────────────────────────────────────
+  const CAT_COLORS = {
+    'Good':                              { bg: '#22c55e', text: '#fff' },
+    'Moderate':                          { bg: '#eab308', text: '#000' },
+    'Unhealthy for Sensitive Groups':    { bg: '#f97316', text: '#fff' },
+    'Unhealthy':                         { bg: '#ef4444', text: '#fff' },
+    'Very Unhealthy':                    { bg: '#a855f7', text: '#fff' },
+    'Hazardous':                         { bg: '#7f1d1d', text: '#fff' },
+  };
+
+  // ── Health check ──────────────────────────────────────────────────────────
+  async function healthCheck() {
+    try {
+      const r = await fetch('/health');
+      const d = await r.json();
+      document.getElementById('modelTag').textContent = 'Model: ' + d.model;
+    } catch(e) {
+      document.getElementById('modelTag').textContent = 'API offline';
+    }
+  }
+  healthCheck();
+
+  // ── Single predict ────────────────────────────────────────────────────────
+  function getFormData() {
+    const fields = ['NO_ugm3','NO2_ugm3','O3_ugm3','CO_mgm3','CO2_mgm3',
+                    'PMch1_perL','PMch2_perL','PMch3_perL','PMch4_perL',
+                    'PMch5_perL','PMch6_perL','latitude','longitude',
+                    'hour','day_of_week','month'];
+    const obj = {};
+    fields.forEach(f => { obj[f] = parseFloat(document.getElementById(f).value) || 0; });
+    return obj;
+  }
+
+  async function predict() {
+    document.getElementById('singleError').textContent = '';
+    const btn = document.getElementById('predictBtn');
+    btn.disabled = true;
+    btn.textContent = 'Predicting…';
+    showSpinner();
+
+    try {
+      const resp = await fetch('/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getFormData())
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Server error');
+      renderResult(data);
+    } catch(e) {
+      hideSpinner();
+      document.getElementById('singleError').textContent = 'Error: ' + e.message;
+      document.getElementById('resultCard').innerHTML = `
+        <div class="placeholder"><div class="icon">⚠️</div><div>${e.message}</div></div>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Predict AQI';
+    }
+  }
+
+  function showSpinner() {
+    document.getElementById('resultCard').innerHTML = '<div class="spinner" id="spinner" style="display:block"></div>';
+  }
+  function hideSpinner() {}
+
+  function renderResult(data) {
+    const aqi  = data.AQI;
+    const cat  = data.AQI_Category;
+    const col  = CAT_COLORS[cat] || { bg: '#64748b', text: '#fff' };
+    const pct  = Math.min(aqi / 500 * 100, 100).toFixed(1);
+
+    document.getElementById('resultCard').innerHTML = `
+      <div class="aqi-value" style="color:${col.bg}">${aqi.toFixed(1)}</div>
+      <div class="aqi-label" style="color:#e2e8f0">Air Quality Index</div>
+      <div class="aqi-badge" style="background:${col.bg};color:${col.text}">${cat}</div>
+
+      <div class="scale-wrap">
+        <div class="scale-bar">
+          <div class="scale-marker" style="left:${pct}%"></div>
+        </div>
+        <div class="scale-labels">
+          <span>0 Good</span><span>100</span><span>200</span><span>300</span><span>500 Hazardous</span>
+        </div>
+      </div>
+
+      <div class="info-grid">
+        <div class="info-item">
+          <div class="val">${data.latency_ms} ms</div>
+          <div class="lbl">Inference Latency</div>
+        </div>
+        <div class="info-item">
+          <div class="val">${data.model}</div>
+          <div class="lbl">Model Used</div>
+        </div>
+        <div class="info-item">
+          <div class="val">${healthAdvice(cat)}</div>
+          <div class="lbl">Health Advice</div>
+        </div>
+        <div class="info-item">
+          <div class="val" style="color:${col.bg}">${pct}%</div>
+          <div class="lbl">Scale Position</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function healthAdvice(cat) {
+    const map = {
+      'Good': '✅ Safe',
+      'Moderate': '⚠️ Acceptable',
+      'Unhealthy for Sensitive Groups': '😷 Wear mask',
+      'Unhealthy': '🚫 Limit outdoor',
+      'Very Unhealthy': '🏠 Stay indoors',
+      'Hazardous': '🆘 Emergency',
+    };
+    return map[cat] || '—';
+  }
+
+  // ── Batch predict ─────────────────────────────────────────────────────────
+  async function batchPredict() {
+    document.getElementById('batchError').textContent = '';
+    document.getElementById('batchResult').innerHTML = '';
+    let records;
+    try {
+      records = JSON.parse(document.getElementById('batchInput').value);
+    } catch(e) {
+      document.getElementById('batchError').textContent = 'Invalid JSON: ' + e.message;
+      return;
+    }
+
+    try {
+      const resp = await fetch('/predict/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ records })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Server error');
+      renderBatch(data);
+    } catch(e) {
+      document.getElementById('batchError').textContent = 'Error: ' + e.message;
+    }
+  }
+
+  function renderBatch(data) {
+    let rows = data.predictions.map((p, i) => {
+      const col = CAT_COLORS[p.AQI_Category] || { bg: '#64748b', text: '#fff' };
+      return `<tr>
+        <td>${i+1}</td>
+        <td><strong>${p.AQI.toFixed(1)}</strong></td>
+        <td><span style="background:${col.bg};color:${col.text};padding:2px 10px;border-radius:12px;font-size:.75rem">${p.AQI_Category}</span></td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('batchResult').innerHTML = `
+      <div style="padding:10px 12px;font-size:.75rem;color:#64748b">
+        ${data.count} predictions &nbsp;|&nbsp; Total: ${data.total_latency_ms} ms
+        &nbsp;|&nbsp; Avg: ${data.avg_latency_ms_per_sample} ms/sample
+        &nbsp;|&nbsp; Model: ${data.model}
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>AQI</th><th>Category</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  // Enter key on any input triggers predict
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && document.getElementById('singlePanel').classList.contains('active')) predict();
+  });
+</script>
+</body>
+</html>
